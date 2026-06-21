@@ -54,6 +54,13 @@ def read_text_lines(path: Path) -> list[str]:
     return []
 
 
+def normalize_id(value: object, fallback: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return fallback
+
+
 def load_json_lines(path: Path) -> list[dict]:
     records: list[dict] = []
     for line_number, raw_line in enumerate(read_text_lines(path), start=1):
@@ -65,7 +72,7 @@ def load_json_lines(path: Path) -> list[dict]:
         except json.JSONDecodeError as exc:
             raise ValueError(f"{path} 第 {line_number} 行不是合法 JSON") from exc
         record = {
-            "id": item.get("id", len(records)),
+            "id": normalize_id(item.get("id"), len(records)),
             "text": normalize_text(item.get("text", "")),
         }
         label = item.get("label", item.get("lable"))
