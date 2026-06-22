@@ -10,3 +10,10 @@ outputs/
 *.bin
 *.png
 *.log
+# 预训练大模型权重
+models/bert-base-chinese/
+*.msgpack
+*.safetensors
+*.h5
+*.bin
+*.pth

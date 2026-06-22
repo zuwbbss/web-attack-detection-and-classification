@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
 
 BASE_DIR = Path(__file__).resolve().parent
+MODEL_DIR = BASE_DIR / "models"
 
 
 def load_json_lines(path: Path) -> list[dict]:
@@ -64,6 +65,8 @@ class TrainConfig:
     weight_decay: float
     warmup_ratio: float
     seed: int
+    log_interval: int
+    local_files_only: bool
 
 
 def set_seed(seed: int) -> None:
@@ -94,6 +97,13 @@ def build_metrics(true_labels: list[int], pred_labels: list[int]) -> dict:
     }
 
 
+def resolve_model_name(model_name: str) -> str:
+    local_model_dir = MODEL_DIR / model_name
+    if local_model_dir.is_dir():
+        return str(local_model_dir)
+    return model_name
+
+
 def save_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as file:
@@ -108,10 +118,10 @@ def save_predictions(path: Path, ids: list[int], labels: list[int], preds: list[
             file.write(f"{sample_id},{label},{pred}\n")
 
 
-def run_epoch(model, loader, optimizer, scheduler, device) -> float:
+def run_epoch(model, loader, optimizer, scheduler, device, log_interval: int) -> float:
     model.train()
     total_loss = 0.0
-    for batch in loader:
+    for step, batch in enumerate(loader, start=1):
         batch = {key: value.to(device) for key, value in batch.items()}
         outputs = model(**batch)
         loss = outputs.loss
@@ -123,6 +133,9 @@ def run_epoch(model, loader, optimizer, scheduler, device) -> float:
         scheduler.step()
 
         total_loss += loss.item()
+        if log_interval > 0 and (step % log_interval == 0 or step == len(loader)):
+            print(f"\r  step {step}/{len(loader)}  loss={total_loss / step:.4f}", end="", flush=True)
+    print(flush=True)
     return total_loss / max(1, len(loader))
 
 
@@ -148,8 +161,13 @@ def train(data_dir: Path, output_dir: Path, config: TrainConfig) -> None:
     label_config = json.loads((data_dir / "label_config.json").read_text(encoding="utf-8"))
     num_labels = len(label_config)
 
-    tokenizer = AutoTokenizer.from_pretrained(config.model_name)
-    model = AutoModelForSequenceClassification.from_pretrained(config.model_name, num_labels=num_labels)
+    model_source = resolve_model_name(config.model_name)
+    tokenizer = AutoTokenizer.from_pretrained(model_source, local_files_only=config.local_files_only)
+    model = AutoModelForSequenceClassification.from_pretrained(
+        model_source,
+        num_labels=num_labels,
+        local_files_only=config.local_files_only,
+    )
     model.to(device)
 
     train_dataset = AttackDataset(train_records, tokenizer, config.max_length, with_labels=True)
@@ -174,7 +192,8 @@ def train(data_dir: Path, output_dir: Path, config: TrainConfig) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for epoch in range(1, config.epochs + 1):
-        train_loss = run_epoch(model, train_loader, optimizer, scheduler, device)
+        print(f"\n[Epoch {epoch}/{config.epochs}]  device={device}", flush=True)
+        train_loss = run_epoch(model, train_loader, optimizer, scheduler, device, config.log_interval)
         valid_loss, valid_preds = evaluate(model, valid_loader, device)
         metrics = build_metrics(valid_labels, valid_preds)
         metrics["train_loss"] = round(train_loss, 6)
@@ -201,7 +220,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="训练 BERT 文本分类模型")
     parser.add_argument("--data-dir", type=Path, default=BASE_DIR / "outputs" / "data", help="预处理数据目录")
     parser.add_argument("--output-dir", type=Path, default=BASE_DIR / "outputs" / "bert", help="BERT 输出目录")
-    parser.add_argument("--model-name", type=str, default="bert-base-chinese", help="预训练模型名称")
+    parser.add_argument("--model-name", type=str, default="bert-base-chinese", help="预训练模型名称，若 models 下存在同名目录则优先使用本地目录")
     parser.add_argument("--max-length", type=int, default=256, help="最大序列长度")
     parser.add_argument("--batch-size", type=int, default=16, help="批大小")
     parser.add_argument("--epochs", type=int, default=3, help="训练轮数")
@@ -209,6 +228,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--weight-decay", type=float, default=0.01, help="权重衰减")
     parser.add_argument("--warmup-ratio", type=float, default=0.1, help="预热比例")
     parser.add_argument("--seed", type=int, default=42, help="随机种子")
+    parser.add_argument("--log-interval", type=int, default=1, help="训练日志打印间隔，单位为 step")
+    parser.add_argument("--local-files-only", action="store_true", default=True, help="仅使用本地模型文件，不访问远程仓库")
+    parser.add_argument("--allow-remote-model", action="store_false", dest="local_files_only", help="允许在本地模型不存在时访问远程仓库")
     return parser.parse_args()
 
 
@@ -223,6 +245,8 @@ def main() -> None:
         weight_decay=args.weight_decay,
         warmup_ratio=args.warmup_ratio,
         seed=args.seed,
+        log_interval=args.log_interval,
+        local_files_only=args.local_files_only,
     )
     train(args.data_dir, args.output_dir, config)
 
