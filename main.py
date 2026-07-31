@@ -1,0 +1,50 @@
+"""Security Agent API 入口 — 与现有 Streamlit app.py 共存"""
+import os
+import sys
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from agent_core.config import get_settings
+from agent_core.logger import configure_logging, get_logger
+from agent_core.orchestrator import Orchestrator
+from api.router import api_router
+
+settings = get_settings()
+
+# 全局编排器
+orchestrator = Orchestrator()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    configure_logging(settings.log_level)
+    logger = get_logger(__name__)
+    logger.info("app.starting", env=settings.app_env)
+    yield
+    logger.info("app.shutting_down")
+
+
+app = FastAPI(title="Security Agent API", version="2.0.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(api_router, prefix="/api/v1")
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "version": "2.0.0", "env": settings.app_env}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="0.0.0.0", port=settings.app_port, reload=True)
