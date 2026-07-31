@@ -15,9 +15,10 @@
 | P3 | Threat Intel Agent 威胁情报 RAG | ✅ 完成 | `30a9dae` |
 | P4 | Report Agent 安全报告生成 | ✅ 完成 | `03c12c7` |
 | P5 | Investigate Agent 交互式攻击溯源 | ✅ 完成 | `e191039` |
+| 前端 | Streamlit 五面板集成（含 ensemble 选项） | ✅ 完成 | `e528186` |
 | 收尾 | .gitignore 补充 `.env` 保护 | ✅ 完成 | — |
 
-**当前状态：v2.0 全部 5 个 Agent 代码已落地，代码级验证通过。**
+**当前状态：v2.0 全部 5 个 Agent 代码已落地，代码级验证通过，前端已集成。**
 
 ---
 
