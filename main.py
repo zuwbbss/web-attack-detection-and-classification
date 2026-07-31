@@ -9,8 +9,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from agent_core.config import get_settings
 from agent_core.logger import configure_logging, get_logger
-from agent_core.orchestrator import Orchestrator
+from agent_core.orchestrator import Orchestrator, AgentType
 from api.router import api_router
+from agents.detection import invoke_detection
 
 settings = get_settings()
 
@@ -22,7 +23,9 @@ orchestrator = Orchestrator()
 async def lifespan(app: FastAPI):
     configure_logging(settings.log_level)
     logger = get_logger(__name__)
-    logger.info("app.starting", env=settings.app_env)
+    # 注册 Agent
+    orchestrator.register_agent(AgentType.DETECTION.value, invoke_detection)
+    logger.info("app.starting", env=settings.app_env, agents=["detection"])
     yield
     logger.info("app.shutting_down")
 
