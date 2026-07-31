@@ -2,24 +2,58 @@
 
 ## 项目简介
 
-本项目基于Web攻击检测与分类数据集，完成一个面向课程设计的小型文本分类系统。项目将HTTP请求中的`method`、`url`、`user_agent`、`refer`、`body`等字段统一转换为文本输入，并分别使用传统机器学习模型和BERT模型完成攻击检测与分类任务。
+本项目基于 Web 攻击检测与分类数据集，构建一套 **面向课程设计的 Web 攻击检测与分类系统**。项目将 HTTP 请求中的 `method`、`url`、`user_agent`、`refer`、`body` 等字段统一转换为文本输入，使用传统机器学习模型（RF）与深度学习模型（BERT）完成攻击检测与分类任务，并在此基础上升级为 **AI Agent 驱动的安全分析平台**。
 
-当前项目保留了课程设计中最核心的技术链路：
+系统分两代演进：
 
-- 数据预处理与统一输入格式构建
-- `TF-IDF + RandomForest` 基线模型训练与预测
-- `BERT` 文本分类模型训练与预测
-- 评估结果汇总、分类报告与混淆矩阵生成
+| 版本 | 能力 | 技术栈 |
+|:----:|------|--------|
+| **v1.0** | 攻击检测与分类 | TF-IDF + RandomForest / BERT / Flask + Streamlit |
+| **v2.0** | 检测 + 分析 + 情报 + 报告 + 溯源 | 多 Agent 编排 + LLM + RAG / FastAPI + LangGraph |
 
 ---
 
 ## 项目目标
 
-1. 将原始Web请求数据处理为统一的文本分类输入
-2. 构建传统机器学习基线模型
-3. 构建BERT主模型
+1. 将原始 Web 请求数据处理为统一的文本分类输入
+2. 构建传统机器学习基线模型（RF）
+3. 构建 BERT 主模型
 4. 对两类模型的效果进行对比分析
 5. 输出可用于课程设计答辩的实验结果文件
+6. 基于多 Agent 架构，提供攻击深度分析、威胁情报关联、安全报告生成与交互式溯源能力
+
+---
+
+## 架构总览（v2.0）
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│                    Frontend (Streamlit)                       │
+│       检测面板 / 分析面板 / 情报面板 / 报告面板 / 溯源对话      │
+└──────────────────────────┬───────────────────────────────────┘
+                           │
+┌──────────────────────────┴───────────────────────────────────┐
+│                      API Layer (FastAPI :8000)                │
+│   /detection  /analyze  /threat-intel  /report  /investigate  │
+└──────────────────────────┬───────────────────────────────────┘
+                           │
+┌──────────────────────────┴───────────────────────────────────┐
+│                 Orchestrator 编排层（意图路由+串联）           │
+└───┬────────┬────────┬────────┬────────┬──────────────────────┘
+    │        │        │        │        │
+┌───┴──┐ ┌───┴──┐ ┌───┴──┐ ┌───┴──┐ ┌───┴──┐
+│Detection│Analyze│Threat │Report │Investigate│
+│  Agent  │ Agent │Intel  │ Agent │   Agent   │
+│多模型融合│LLM解释 │ RAG检索│结构化报告│状态机对话│
+└───┬────┘ └──────┘ └──┬───┘ └──────┘ └───┬───┘
+    │                   │                  │
+┌───┴───────┐      ┌────┴─────┐       ┌───┴────┐
+│ RF + BERT │      │ Milvus   │       │ Memory │
+│ 加权融合   │      │ 向量库    │       │ 攻击者画像│
+└───────────┘      └──────────┘       └────────┘
+```
+
+五个 Agent 由 `agent_core/orchestrator.py` 统一注册与编排，可通过 `/api/v1/report/pipeline/full-report` 实现「检测 → 分析 → 情报 → 报告」全链路串联。
 
 ---
 
@@ -56,26 +90,50 @@ METHOD=[GET] URL=[/index.php?id=1] UA=[Mozilla/5.0] REFER=[http://test.com] BODY
 
 ```text
 Web_Attack_Detection_and_Classification/
-├── data/
-│   ├── train/
-│   ├── test/
-│   ├── train.json
-│   ├── valid.json
-│   ├── test.json
-│   └── submit_example.csv
-├── outputs/
-│   ├── data/
-│   ├── rf/
-│   ├── bert/
-│   └── report/
-├── data_preprocess.py
-├── rf_model.py
-├── rf_predict.py
-├── bert_model.py
-├── bert_predict.py
-├── evaluate.py
-├── report.md
-├── 四人协作项目说明书.md
+├── agent_core/              # ★ Agent 核心基础设施
+│   ├── config.py            #   配置中心（.env）
+│   ├── logger.py            #   结构化日志
+│   ├── exceptions.py        #   统一异常体系
+│   ├── retry.py             #   重试降级（三层兜底）
+│   ├── llm_factory.py       #   LLM 工厂（OpenAI 兼容）
+│   ├── memory.py            #   攻击者画像记忆
+│   └── orchestrator.py      #   编排层（路由+串联Pipeline）
+│
+├── agents/                  # ★ 五个安全 Agent
+│   ├── detection/           #   多模型集成检测（RF+BERT 融合）
+│   ├── analyze/             #   LLM 攻击深度分析
+│   ├── threat_intel/        #   威胁情报 RAG 检索
+│   ├── report/              #   结构化安全报告
+│   └── investigate/         #   交互式攻击溯源（状态机）
+│
+├── api/                     # ★ FastAPI 接口层
+│   ├── router.py            #   路由聚合
+│   └── v1/                  #   v1 版本接口
+│
+├── knowledge_base/          # ★ 威胁情报知识库
+│   ├── embedder.py          #   嵌入模型封装
+│   ├── vector_store.py      #   Milvus 向量库
+│   └── data/                #   种子数据（CVE + 攻击模式）
+│
+├── data/                    # 已有：原始数据
+├── outputs/                 # 已有：训练产出
+│   ├── rf/                  #   RF 模型与预测
+│   ├── bert/                #   BERT 模型与预测
+│   └── report/              #   评估报告
+│
+├── main.py                  # ★ Agent API 入口（FastAPI :8000）
+├── api.py                   # 已有：Flask 兼容接口（:5000）
+├── app.py                   # 已有：Streamlit 前端（:8501）
+├── predict_fun.py           # 已有：检测预测核心函数
+├── data_preprocess.py       # 已有：数据预处理
+├── rf_model.py              # 已有：RF 训练
+├── bert_model.py            # 已有：BERT 训练
+├── evaluate.py              # 已有：结果评估
+│
+├── requirements-agent.txt   # ★ Agent 额外依赖
+├── docker-compose.yml       # ★ Milvus 向量库服务
+├── .env.example             # ★ 环境变量模板
+├── docs/                    # ★ 升级方案与进度文档
 └── README.md
 ```
 
@@ -83,7 +141,7 @@ Web_Attack_Detection_and_Classification/
 
 ## 环境依赖
 
-建议使用 Python 3.9 及以上版本。
+建议使用 Python 3.10+。
 
 ### 1. 基础依赖
 
@@ -97,221 +155,183 @@ pip install numpy scikit-learn matplotlib
 pip install torch transformers
 ```
 
-如果只运行数据预处理、RF模型和评估脚本，不安装 `torch` 和 `transformers` 也可以。
+### 3. Agent 额外依赖
+
+```bash
+pip install -r requirements-agent.txt
+```
+
+包含 FastAPI、LangChain、LangGraph、pymilvus、sentence-transformers、pydantic-settings 等。
+
+### 4. 环境变量
+
+```bash
+cp .env.example .env
+```
+
+在 `.env` 中填入 `LLM_API_KEY`（支持 DeepSeek / OpenAI 等兼容接口）。
 
 ---
 
 ## 运行流程
 
-建议按以下顺序运行。
+### v1.0：模型训练与评估
 
-### 第一步：数据预处理
+#### 第一步：数据预处理
 
 ```bash
 python data_preprocess.py
 ```
 
-运行后会在 `outputs/data/` 下生成：
-
-- `train_processed.json`
-- `valid_processed.json`
-- `test_processed.json`
-- `label_config.json`
-- `dataset_stats.json`
-
-### 第二步：训练RF基线模型
+#### 第二步：训练 RF 基线模型
 
 ```bash
 python rf_model.py
 ```
 
-运行后会在 `outputs/rf/` 下生成：
-
-- `rf_model.pkl`
-- `valid_pred_rf.csv`
-- `rf_metrics.json`
-
-### 第三步：RF测试集预测
+#### 第三步：RF 测试集预测
 
 ```bash
 python rf_predict.py
 ```
 
-运行后会生成：
-
-- `outputs/rf/test_pred_rf.csv`
-
-### 第四步：训练BERT模型
+#### 第四步：训练 BERT 模型
 
 ```bash
 python bert_model.py
 ```
 
-默认使用：
+默认使用 `bert-base-chinese`，最大长度 256，批大小 16，训练 3 轮。
 
-- 预训练模型：`bert-base-chinese`
-- 最大长度：`256`
-- 批大小：`16`
-- 训练轮数：`3`
-
-运行后会在 `outputs/bert/` 下生成：
-
-- `best_model/`
-- `valid_pred_bert.csv`
-- `bert_metrics.json`
-
-### 第五步：BERT测试集预测
+#### 第五步：BERT 测试集预测
 
 ```bash
 python bert_predict.py
 ```
 
-运行后会生成：
-
-- `outputs/bert/test_pred_bert.csv`
-
-### 第六步：结果评估与汇总
+#### 第六步：结果评估与汇总
 
 ```bash
 python evaluate.py
 ```
 
-运行后会在 `outputs/report/` 下生成：
+### v2.0：启动 Agent 服务
 
-- `final_metrics_compare.csv`
-- `classification_report_rf.txt`
-- `classification_report_bert.txt`（若BERT结果存在）
-- `confusion_matrix_rf.png`
-- `confusion_matrix_bert.png`（若BERT结果存在）
+#### 启动 Milvus（Threat Intel Agent 需要）
 
-同时会更新项目根目录下的：
+```bash
+docker-compose up -d milvus
+```
 
-- `report.md`
+#### 启动 FastAPI（Agent API）
+
+```bash
+python -m uvicorn main:app --reload
+```
+
+验证：`curl http://localhost:8000/health`
+
+#### 启动原有服务（可选，兼容并存）
+
+```bash
+python api.py            # Flask :5000
+streamlit run app.py     # Streamlit :8501
+```
 
 ---
 
-## 脚本说明
+## API 一览（v2.0）
 
-### `data_preprocess.py`
+FastAPI 服务运行于 `:8000`，所有接口带 `/api/v1` 前缀：
 
-负责读取原始数据或现有 `json` 数据，输出统一格式的数据文件，供后续模型直接读取。
+| 方法 | 路径 | 说明 |
+|:----:|------|------|
+| GET | `/health` | 健康检查 |
+| POST | `/detection/` | 攻击检测（ensemble / rf / bert） |
+| POST | `/detection/rf` | 仅 RF 检测 |
+| POST | `/detection/bert` | 仅 BERT 检测 |
+| POST | `/analyze/` | LLM 攻击深度分析 |
+| POST | `/threat-intel/search` | Milvus 威胁情报检索 |
+| POST | `/threat-intel/analyze` | 情报 LLM 分析 |
+| POST | `/report/` | 生成结构化安全报告 |
+| POST | `/report/pipeline/full-report` | 全链路：检测→分析→情报→报告 |
+| POST | `/investigate/chat` | 交互式攻击溯源对话 |
 
-### `rf_model.py`
+示例（SQL 注入检测）：
 
-负责训练 `TF-IDF + RandomForest` 基线模型，并在验证集上输出预测结果与评估指标。
-
-### `rf_predict.py`
-
-负责使用训练好的RF模型对测试集进行预测。
-
-### `bert_model.py`
-
-负责训练BERT文本分类模型，并保存最优模型、验证集预测结果和评估指标。
-
-### `bert_predict.py`
-
-负责使用训练好的BERT模型对测试集进行预测。
-
-### `evaluate.py`
-
-负责汇总RF与BERT结果，生成分类报告、混淆矩阵和总览对比文件。
+```bash
+curl -X POST http://localhost:8000/api/v1/detection/ \
+  -H "Content-Type: application/json" \
+  -d '{"method":"GET","url":"/search.php?q=%27%20or%201%3D1--","model_type":"ensemble"}'
+```
 
 ---
 
-## 输出文件格式
+## 模块说明
 
-### 1. 预处理后的训练/验证数据
+### Agent 核心（agent_core/）
 
-```json
-{"id": 1, "text": "METHOD=[GET] URL=[/index.php?id=1] UA=[Mozilla/5.0] REFER=[] BODY=[]", "label": 0}
-```
+- **orchestrator.py**：编排层，负责 Agent 注册、意图路由与串联 Pipeline
+- **llm_factory.py**：LLM 工厂，统一大模型调用入口，支持 OpenAI 兼容接口
+- **retry.py**：三层兜底（重试 → Agent 降级 → 系统保底）
+- **memory.py**：攻击者画像记忆，维护攻击事件的上下文
+- **config.py / logger.py / exceptions.py**：配置中心、结构化日志、统一异常
 
-### 2. 预处理后的测试数据
+### 安全 Agent（agents/）
 
-```json
-{"id": 10001, "text": "METHOD=[POST] URL=[/login] UA=[curl/7.0] REFER=[] BODY=[username=admin]"}
-```
+| Agent | 职责 | 技术 |
+|-------|------|------|
+| **Detection** | 多模型集成检测 | LangGraph 状态图，RF + BERT 加权融合 + 规则调整 |
+| **Analyze** | LLM 攻击深度分析 | Prompt 工程，输出攻击原理/Payload 解析/修复建议 |
+| **Threat Intel** | 威胁情报检索 | Milvus 向量库 + 嵌入模型 RAG |
+| **Report** | 结构化安全报告 | 模板聚合检测/分析/情报，输出 Markdown + JSON |
+| **Investigate** | 交互式溯源 | 5 阶段状态机，按 session 持久化对话 |
 
-### 3. 验证集预测结果
+### v1.0 脚本
 
-```csv
-id,true_label,pred_label
-1,0,0
-2,5,5
-3,1,2
-```
-
-### 4. 测试集预测结果
-
-```csv
-id,pred_label
-10001,0
-10002,3
-10003,1
-```
-
-### 5. 指标文件
-
-```json
-{
-  "model_name": "tfidf_random_forest",
-  "accuracy": 0.975166,
-  "macro_f1": 0.922228,
-  "weighted_f1": 0.974772,
-  "precision": 0.935786,
-  "recall": 0.910797
-}
-```
+- **data_preprocess.py**：读取原始数据，输出统一格式数据文件
+- **rf_model.py / rf_predict.py**：RF 模型训练与测试集预测
+- **bert_model.py / bert_predict.py**：BERT 模型训练与测试集预测
+- **evaluate.py**：汇总 RF 与 BERT 结果，生成分类报告与混淆矩阵
+- **predict_fun.py**：检测预测核心函数，供 v1.0 接口与 Detection Agent 复用
 
 ---
 
 ## 当前完成情况
 
-目前项目已完成以下内容：
+### v1.0 — 已全部验证通过
 
-- 已完成数据预处理脚本
-- 已完成RF模型训练与测试预测脚本
-- 已完成BERT模型训练与测试预测脚本
-- 已完成评估与结果汇总脚本
-- 已完成分阶段Git提交与Gitee推送
+- ✅ 数据预处理脚本
+- ✅ RF 模型训练与测试预测
+- ✅ BERT 模型训练与测试预测
+- ✅ 评估与结果汇总脚本
+- ✅ 分阶段 Git 提交与 Gitee 推送
 
-当前已实际验证通过的部分：
+### v2.0 — 已实施并代码级验证
 
-- `data_preprocess.py`
-- `rf_model.py`
-- `rf_predict.py`
-- `evaluate.py`
+- ✅ agent_core 基础设施（7 模块，导入验证通过）
+- ✅ Detection Agent（端到端实测通过：SQL 注入样本 78.60% 置信度）
+- ✅ Analyze Agent（导入验证通过，运行需 LLM_API_KEY）
+- ✅ Threat Intel Agent（导入验证通过，运行需 Milvus）
+- ✅ Report Agent（端到端实测通过：生成高危报告）
+- ✅ Investigate Agent（导入验证通过，运行需 LLM_API_KEY）
+- ✅ 全链路 Pipeline（检测→分析→情报→报告）
 
-说明：
-
-- `bert_model.py` 与 `bert_predict.py` 已编写完成
-- 若本地未安装 `torch` / `transformers` 或未下载预训练模型，则需要先准备环境后再运行
-
----
-
-## 四人协作建议
-
-若按四位同学协作完成，推荐分工如下：
-
-- 成员A：`data_preprocess.py`
-- 成员B：`rf_model.py`、`rf_predict.py`
-- 成员C：`bert_model.py`、`bert_predict.py`
-- 成员D：`evaluate.py`、`report.md`
-
-详细协作说明见：`四人协作项目说明书.md`
+详细实施记录见：`docs/agent_upgrade_progress.md`；升级方案见：`docs/agent_upgrade_plan.md`。
 
 ---
 
 ## 后续可扩展方向
 
-1. 增加 `FastText` 作为轻量级对比模型
-2. 增加类别不平衡处理策略
-3. 引入更适合安全文本的预训练模型
-4. 增加推理接口或简单Web展示页面
-5. 将模型结果封装为可提交格式文件
+1. **前端集成**：将五个 Agent 面板集成到 Streamlit 前端
+2. **威胁情报扩展**：接入公开 CVE 数据源，丰富知识库种子数据
+3. **记忆持久化**：将攻击者画像从内存存储升级为数据库（PostgreSQL/Redis）
+4. **多模型对比**：增加 FastText、图神经网络等作为检测模型
+5. **流式输出**：Analyze / Investigate 支持 SSE 流式响应
+6. **类不平衡处理**：针对攻击样本不均衡引入采样策略
 
 ---
 
 ## 说明
 
-本项目面向课程设计与教学实验场景，重点在于完成完整、清晰、可复现的攻击分类流程，而不是构建工业级在线检测系统。代码实现优先考虑结构清晰、接口统一和便于团队协作。
+本项目面向课程设计与教学实验场景，重点在于完成完整、清晰、可复现的攻击分类流程，并演示 AI Agent 架构在安全分析中的应用。代码实现优先考虑结构清晰、接口统一和便于团队协作。
