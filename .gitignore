@@ -17,3 +17,6 @@ models/bert-base-chinese/
 *.h5
 *.bin
 *.pth
+
+# 环境变量（含 API Key，勿提交）
+.env
