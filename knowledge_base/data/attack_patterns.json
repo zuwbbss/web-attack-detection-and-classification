@@ -1,0 +1,90 @@
+[
+  {
+    "pattern_id": "SQLI-001",
+    "type": "sql_injection",
+    "name": "布尔盲注",
+    "description": "攻击者通过构造带 AND/OR 条件的 SQL 语句，根据页面返回的 True/False 差异逐字符推断数据库内容。常用于无回显但页面状态不同的场景。",
+    "indicators": ["' and 1=1--", "' and 1=2--", "' or '1'='1", "admin'--"],
+    "detection_tips": "关注参数中 and/or 后跟比较表达式，注意页面响应长度的细微变化"
+  },
+  {
+    "pattern_id": "SQLI-002",
+    "type": "sql_injection",
+    "name": "UNION 查询注入",
+    "description": "攻击者利用 UNION 操作符将额外的查询结果拼接到原查询结果中，从而获取其他表中的数据。通常需要猜测列数。",
+    "indicators": ["' UNION SELECT", "' union select 1,2,3--", "') UNION SELECT"],
+    "detection_tips": "检测 UNION SELECT 关键字及 ORDER BY 试探列数的行为"
+  },
+  {
+    "pattern_id": "SQLI-003",
+    "type": "sql_injection",
+    "name": "基于时间的盲注",
+    "description": "攻击者使用 SLEEP()、BENCHMARK() 等延时函数，通过观察响应时间推断条件真假，逐字符爆破数据。",
+    "indicators": ["SLEEP(", "BENCHMARK(", "WAITFOR DELAY"],
+    "detection_tips": "关注异常的请求响应延迟，结合参数中的条件判断语句"
+  },
+  {
+    "pattern_id": "XSS-001",
+    "type": "xss",
+    "name": "反射型 XSS",
+    "description": "恶意脚本作为参数值附加在 URL 中，服务器未过滤直接回显在响应页面中，诱导受害者点击恶意链接触发执行。",
+    "indicators": ["<script>", "<img src=x onerror=", "javascript:", "onload=", "onerror="],
+    "detection_tips": "检查 URL 参数中是否包含 HTML 标签或 JS 事件处理器"
+  },
+  {
+    "pattern_id": "XSS-002",
+    "type": "xss",
+    "name": "存储型 XSS",
+    "description": "恶意脚本通过提交表单（如评论、留言）存储在服务器数据库中，当其他用户访问相关页面时脚本被执行。危害更大，影响范围更广。",
+    "indicators": ["<script>", "<iframe src=", "document.cookie"],
+    "detection_tips": "检查用户输入中是否包含持久化存储后再展示的脚本代码"
+  },
+  {
+    "pattern_id": "PATH-001",
+    "type": "file_inclusion_or_path_traversal",
+    "name": "目录穿越",
+    "description": "攻击者使用 ../ 等路径操作符跳出程序限制的目录范围，读取系统敏感文件或执行文件包含攻击。",
+    "indicators": ["../", "..\\", "%2e%2e%2f", "....//", "..;/"],
+    "detection_tips": "检测路径参数中的 ../ 序列、编码后的点号以及绝对路径"
+  },
+  {
+    "pattern_id": "PATH-002",
+    "type": "file_inclusion_or_path_traversal",
+    "name": "远程文件包含（RFI）",
+    "description": "攻击者利用文件包含功能加载远程服务器上的恶意脚本文件，通常结合允许动态包含配置不当的函数。",
+    "indicators": ["http://", "ftp://", "php://input", "data://"],
+    "detection_tips": "检测文件路径参数中的协议前缀和伪协议使用"
+  },
+  {
+    "pattern_id": "RCE-001",
+    "type": "command_execution_or_rce",
+    "name": "命令拼接注入",
+    "description": "攻击者在正常输入后追加命令分隔符并注入恶意系统命令，利用系统命令执行函数获取服务器控制权。",
+    "indicators": [";", "|", "&&", "||", "`cat /etc/passwd`", "$(whoami)"],
+    "detection_tips": "检测参数中是否包含命令分隔符后跟系统命令"
+  },
+  {
+    "pattern_id": "RCE-002",
+    "type": "command_execution_or_rce",
+    "name": "代码执行漏洞",
+    "description": "应用程序将用户输入直接传递给 eval()、system()、exec() 等危险函数执行，导致攻击者可执行任意代码。",
+    "indicators": ["eval(", "system(", "exec(", "passthru(", "assert("],
+    "detection_tips": "检测参数中是否包含危险函数调用和动态代码执行模式"
+  },
+  {
+    "pattern_id": "HEADER-001",
+    "type": "header_or_protocol_attack",
+    "name": "CRLF 注入/HTTP 响应拆分",
+    "description": "攻击者在输入中注入回车换行符（CRLF），从而在响应中插入恶意头部或主体内容，可能导致缓存投毒、XSS 等攻击。",
+    "indicators": ["%0d%0a", "\r\n", "Content-Length:", "Location:"],
+    "detection_tips": "检测参数中是否包含 URL 编码或原始的 CRLF 字符序列"
+  },
+  {
+    "pattern_id": "HEADER-002",
+    "type": "header_or_protocol_attack",
+    "name": "Host 头攻击",
+    "description": "攻击者修改 HTTP Host 头为恶意值，当服务器对 Host 头处理不当（如密码重置链接、缓存 Key 包含 Host）时可能导致安全风险。",
+    "indicators": ["Host: evil.com", "X-Forwarded-Host:"],
+    "detection_tips": "检查 Host 头是否与预期的域名一致，关注请求中 Host 头的异常值"
+  }
+]
