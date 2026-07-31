@@ -15,6 +15,7 @@ from agents.detection import invoke_detection
 from agents.analyze import invoke_analyze
 from agents.threat_intel import invoke_threat_intel
 from agents.report import invoke_report
+from agents.investigate import invoke_investigate
 
 settings = get_settings()
 
@@ -31,7 +32,8 @@ async def lifespan(app: FastAPI):
     orchestrator.register_agent(AgentType.ANALYZE.value, invoke_analyze)
     orchestrator.register_agent(AgentType.THREAT_INTEL.value, invoke_threat_intel)
     orchestrator.register_agent(AgentType.REPORT.value, invoke_report)
-    logger.info("app.starting", env=settings.app_env, agents=["detection", "analyze", "threat_intel", "report"])
+    orchestrator.register_agent(AgentType.INVESTIGATE.value, invoke_investigate)
+    logger.info("app.starting", env=settings.app_env, agents=["detection", "analyze", "threat_intel", "report", "investigate"])
     yield
     logger.info("app.shutting_down")
 
