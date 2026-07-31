@@ -231,11 +231,18 @@ python -m uvicorn main:app --reload
 
 验证：`curl http://localhost:8000/health`
 
-#### 启动原有服务（可选，兼容并存）
+#### 启动 Streamlit 前端（五面板界面）
+
+```bash
+streamlit run app.py     # Streamlit :8501
+```
+
+前端包含五个标签页：检测面板 / 分析面板 / 情报面板 / 报告面板 / 溯源对话。
+
+#### 启动原有 Flask 接口（可选，兼容并存）
 
 ```bash
 python api.py            # Flask :5000
-streamlit run app.py     # Streamlit :8501
 ```
 
 ---
@@ -264,6 +271,26 @@ curl -X POST http://localhost:8000/api/v1/detection/ \
   -H "Content-Type: application/json" \
   -d '{"method":"GET","url":"/search.php?q=%27%20or%201%3D1--","model_type":"ensemble"}'
 ```
+
+---
+
+## 前端面板（Streamlit）
+
+启动 `streamlit run app.py` 后，界面以五个标签页呈现，与五个 Agent 一一对应：
+
+| 面板 | 功能 | 说明 |
+|------|------|------|
+| 🔍 **检测面板** | 攻击检测与分类 | RF / BERT 独立推理 + RF+BERT 融合模式；RF/BERT 进程内执行，融合走 Agent API |
+| 🧠 **分析面板** | LLM 攻击深度分析 | 输出攻击原理、Payload 解析、受影响参数、修复建议 |
+| 📡 **情报面板** | 威胁情报检索 | Milvus 向量检索 TOP-K + LLM 情报关联分析，支持类型过滤 |
+| 📄 **报告面板** | 全链路安全报告 | 一键执行检测→分析→情报→报告，输出 Markdown + JSON |
+| 🕵️ **溯源对话** | 交互式攻击溯源 | 五阶段状态机引导分析，按会话维护对话历史与阶段进度 |
+
+设计特点：
+
+- **优雅降级**：未安装 Agent 依赖或 FastAPI 未启动时，RF/BERT 基础检测仍可独立使用，Agent 面板给出启动提示
+- **在线状态**：侧边栏实时显示 Agent 服务（FastAPI）在线状态
+- **会话管理**：溯源面板支持新建会话，对话历史与阶段进度持久保存在页面会话中
 
 ---
 
@@ -316,6 +343,7 @@ curl -X POST http://localhost:8000/api/v1/detection/ \
 - ✅ Report Agent（端到端实测通过：生成高危报告）
 - ✅ Investigate Agent（导入验证通过，运行需 LLM_API_KEY）
 - ✅ 全链路 Pipeline（检测→分析→情报→报告）
+- ✅ Streamlit 五面板前端集成（检测/分析/情报/报告/溯源）
 
 详细实施记录见：`docs/agent_upgrade_progress.md`；升级方案见：`docs/agent_upgrade_plan.md`。
 
@@ -323,12 +351,11 @@ curl -X POST http://localhost:8000/api/v1/detection/ \
 
 ## 后续可扩展方向
 
-1. **前端集成**：将五个 Agent 面板集成到 Streamlit 前端
-2. **威胁情报扩展**：接入公开 CVE 数据源，丰富知识库种子数据
-3. **记忆持久化**：将攻击者画像从内存存储升级为数据库（PostgreSQL/Redis）
-4. **多模型对比**：增加 FastText、图神经网络等作为检测模型
-5. **流式输出**：Analyze / Investigate 支持 SSE 流式响应
-6. **类不平衡处理**：针对攻击样本不均衡引入采样策略
+1. **威胁情报扩展**：接入公开 CVE 数据源，丰富知识库种子数据
+2. **记忆持久化**：将攻击者画像从内存存储升级为数据库（PostgreSQL/Redis）
+3. **多模型对比**：增加 FastText、图神经网络等作为检测模型
+4. **流式输出**：Analyze / Investigate 支持 SSE 流式响应
+5. **类不平衡处理**：针对攻击样本不均衡引入采样策略
 
 ---
 
